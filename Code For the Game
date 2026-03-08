@@ -1,0 +1,541 @@
+#include <SPI.h>
+#include <MFRC522.h>
+
+
+//pins for rfid sensor
+#define SS_PIN 53    // SS pin
+#define RST_PIN 2    // RST pin
+MFRC522 mfrc522(SS_PIN, RST_PIN);  // Create MFRC522 instance
+
+
+int speaker = 9;  // Pin for the speaker
+
+
+// LED pins from Top to Bottom --> these pins light up after player correctly asssembles a recipe & when button is pressed
+int spaghettiLED = 8; // Red LED
+int focacciaLED = 7; // yellow LED
+int cannoliLED = 6; // blue LED
+int pizzaLED = 5; // yellow LED
+int sandwichLED = 4; // orange LED 
+int soupLED = 3; // green LED 2
+
+
+int pinWrong = 10; // turns on when a player incorrectly scans an ingredient
+int pinCorrect = 11; // correct scan (green LED)
+
+
+// Button Pins
+int spaghettiButton = 25; // red button
+int focacciaButton = 29; // black button
+int cannoliButton = 33; // blue button
+int pizzaButton = 37; // white button
+int sandwichButton = 41; // grey button
+int soupButton = 45; // green button
+
+
+
+
+
+
+//set different recipes players can select
+bool spaghettiMode_active = false;
+bool focacciaMode_active = false;
+bool cannoliMode_active = false;
+bool pizzaMode_active = false;
+bool sandwichMode_active = false;
+bool soupMode_active = false;
+
+
+int scannedCount = 0; // keep track of number of rfid tags scanned
+
+
+//set required tags needed to be scanned --> change here for ingredient tags
+String spaghetti[] = {"33 2E D3 3F", "43 68 A9 40", "03 2E 30 40", "E3 D6 64 40", "73 AE 61 40", "73 AC 9D 40"}; //pasta, cheese, basil, milk, tomato, egg
+String focaccia[] = {"C3 85 80 40", "C3 CB 2C 40", "E3 02 38 40", "73 AE 61 40", "23 23 30 40", "03 2E 30 40" }; //flour, onion, olive oil, tomato, rosemary, cheese
+String cannoli[] = {"C3 85 80 40", "03 A2 46 40", "93 38 91 40", "8F 96 A7 C4", "03 36 30 40", "A3 F9 31 40", "73 AC 9D 40", "03 6C 84 40"}; //flour, chocolate, heavycream, powderedsugar, pistachio, connoli shell, egg, cherry
+String pizza[] = {"03 A4 9D 40", "93 2C 8D 40", "C3 BB 2C 40", "73 AE 61 40", "83 97 3D 40", "43 68 A9 40"}; // dough, mozerella, olives, tomato, meat, basil
+String sandwich[] = {"43 B8 65 40", "93 2C 8D 40", "73 AE 61 40", "B3 B6 AE 40", "63 50 68 40", "03 2E 30 40", "D3 BD 45 40", "33 9F 47 40"};// baguette, sauce, mozerella, tomato, vinegar, salami, cheese, lettuce, prosciutto
+String soup[] = {"63 F1 37 40", "53 D7 88 40", "63 EA 8A 40", "03 2E 30 40", "53 29 91 40", "23 63 7C 40", "53 14 35 40", "73 AE 61 40"}; //chicken broth, spinach,  parsley, cheese, garlic, carrots, chicken leg, tomato
+
+
+//keep track of conditions for each recipe
+bool spaghettiScanned[6] = {false, false, false, false, false, false}; // 5 ingredients
+bool focacciaScanned[6] = {false, false, false, false, false, false};  // 6 ingredients
+bool cannoliScanned[8] = {false, false, false, false, false, false, false, false}; // 8 ingredients
+bool pizzaScanned[6] = {false, false, false, false, false, false};  // 5 ingredients
+bool sandwichScanned[8] = {false, false, false, false, false, false, false, false};  // 9 ingredients
+bool soupScanned[8] = {false, false, false, false, false, false, false, false};  // 8 ingredients
+
+
+void setup() {
+    Serial.begin(9600);
+    SPI.begin();
+    mfrc522.PCD_Init();
+   
+    // setup LEDs
+    pinMode(spaghettiLED, OUTPUT);
+    pinMode(focacciaLED, OUTPUT);
+    pinMode(cannoliLED, OUTPUT);
+    pinMode(pizzaLED, OUTPUT);
+    pinMode(sandwichLED, OUTPUT);
+    pinMode(soupLED, OUTPUT);
+    pinMode(pinWrong, OUTPUT);
+    pinMode(pinCorrect, OUTPUT);
+
+
+    //setup speaker
+    pinMode(speaker, OUTPUT);
+
+
+    //setup buttons
+    pinMode(spaghettiButton, INPUT_PULLUP);
+    pinMode(focacciaButton, INPUT_PULLUP);
+    pinMode(cannoliButton, INPUT_PULLUP);
+    pinMode(pizzaButton, INPUT_PULLUP);
+    pinMode(sandwichButton, INPUT_PULLUP);
+    pinMode(soupButton, INPUT_PULLUP);
+
+
+    // text to help ensure code is uploaded to arduino
+    Serial.println("Please select a recipe: ");
+}
+
+
+void loop() {
+
+
+    // Check if a button is pressed --> each button is a recipe
+ 
+    if (digitalRead(spaghettiButton) == HIGH) { // spaghetti button
+        Serial.println("You have selected to make spaghetti marinara!");
+        //flash button light
+        digitalWrite(spaghettiLED, HIGH);
+        delay(50);
+        digitalWrite(spaghettiLED, LOW);
+        delay(50);
+        digitalWrite(spaghettiLED, HIGH);
+        delay(50);
+        digitalWrite(spaghettiLED, LOW);
+        delay(50);
+        digitalWrite(spaghettiLED, HIGH);
+        delay(50);
+        digitalWrite(spaghettiLED, LOW);
+        delay(50);
+       
+        // turn off all LEDs
+        digitalWrite(spaghettiLED, LOW);
+        digitalWrite(focacciaLED, LOW);
+        digitalWrite(cannoliLED, LOW);
+        digitalWrite(pizzaLED, LOW);
+        digitalWrite(sandwichLED, LOW);
+        digitalWrite(soupLED, LOW);
+
+
+        // play selection song
+        selectSong();
+
+
+        // activate spaghetti mode
+        spaghettiMode_active = true;
+        focacciaMode_active = false;
+        cannoliMode_active = false;
+        pizzaMode_active = false;
+        sandwichMode_active = false;
+        soupMode_active = false;
+        scannedCount = 0;
+        delay(500);
+    }
+
+
+    // repeat process for spaghetti button to rest of the 5 other buttons
+
+
+
+
+    if (digitalRead(focacciaButton) == HIGH) { // focaccia button
+        Serial.println("You have selected to make focaccia bread!");
+        digitalWrite(focacciaLED, HIGH);
+        delay(50);
+        digitalWrite(focacciaLED, LOW);
+        delay(50);
+        digitalWrite(focacciaLED, HIGH);
+        delay(50);
+        digitalWrite(focacciaLED, LOW);
+        delay(50);
+        digitalWrite(focacciaLED, HIGH);
+        delay(50);
+        digitalWrite(focacciaLED, LOW);
+        delay(50);
+       
+        digitalWrite(spaghettiLED, LOW);
+        digitalWrite(focacciaLED, LOW);
+        digitalWrite(cannoliLED, LOW);
+        digitalWrite(pizzaLED, LOW);
+        digitalWrite(sandwichLED, LOW);
+        digitalWrite(soupLED, LOW);
+
+
+        selectSong();
+        spaghettiMode_active = false;
+        focacciaMode_active = true;
+        cannoliMode_active = false;
+        pizzaMode_active = false;
+        sandwichMode_active = false;
+        soupMode_active = false;
+        scannedCount = 0;
+        delay(500);
+    }
+
+
+    if (digitalRead(cannoliButton) == HIGH) { // cannoli button
+        Serial.println("You have selected to make pistachio cannoli!");
+        digitalWrite(cannoliLED, HIGH);
+        delay(50);
+        digitalWrite(cannoliLED, LOW);
+        delay(50);
+        digitalWrite(cannoliLED, HIGH);
+        delay(50);
+        digitalWrite(cannoliLED, LOW);
+        delay(50);
+        digitalWrite(cannoliLED, HIGH);
+        delay(50);
+        digitalWrite(cannoliLED, LOW);
+        delay(50);
+       
+        digitalWrite(spaghettiLED, LOW);
+        digitalWrite(focacciaLED, LOW);
+        digitalWrite(cannoliLED, LOW);
+        digitalWrite(pizzaLED, LOW);
+        digitalWrite(sandwichLED, LOW);
+        digitalWrite(soupLED, LOW);
+       
+        selectSong();
+        spaghettiMode_active = false;
+        focacciaMode_active = false;
+        cannoliMode_active = true;
+        pizzaMode_active = false;
+        sandwichMode_active = false;
+        soupMode_active = false;
+        scannedCount = 0;
+        delay(500);
+    }
+
+
+    if (digitalRead(pizzaButton) == HIGH) { // pizza button
+        Serial.println("You have selected to make pizza!");
+        digitalWrite(pizzaLED, HIGH);
+        delay(50);
+        digitalWrite(pizzaLED, LOW);
+        delay(50);
+        digitalWrite(pizzaLED, HIGH);
+        delay(50);
+        digitalWrite(pizzaLED, LOW);
+        delay(50);
+        digitalWrite(pizzaLED, HIGH);
+        delay(50);
+        digitalWrite(pizzaLED, LOW);
+        delay(50);
+       
+        digitalWrite(spaghettiLED, LOW);
+        digitalWrite(focacciaLED, LOW);
+        digitalWrite(cannoliLED, LOW);
+        digitalWrite(pizzaLED, LOW);
+        digitalWrite(sandwichLED, LOW);
+        digitalWrite(soupLED, LOW);
+
+
+        selectSong();
+        spaghettiMode_active = false;
+        focacciaMode_active = false;
+        cannoliMode_active = false;
+        pizzaMode_active = true;
+        sandwichMode_active = false;
+        soupMode_active = false;
+        scannedCount = 0;
+        delay(500);
+    }
+
+
+    if (digitalRead(sandwichButton) == HIGH) { // sandwich button
+        Serial.println("You have selected to make an italian sandwich!");
+        digitalWrite(sandwichLED, HIGH);
+        delay(50);
+        digitalWrite(sandwichLED, LOW);
+        delay(50);
+        digitalWrite(sandwichLED, HIGH);
+        delay(50);
+        digitalWrite(sandwichLED, LOW);
+        delay(50);
+        digitalWrite(sandwichLED, HIGH);
+        delay(50);
+        digitalWrite(sandwichLED, LOW);
+        delay(50);
+       
+        digitalWrite(spaghettiLED, LOW);
+        digitalWrite(focacciaLED, LOW);
+        digitalWrite(cannoliLED, LOW);
+        digitalWrite(pizzaLED, LOW);
+        digitalWrite(sandwichLED, LOW);
+        digitalWrite(soupLED, LOW);
+
+
+        selectSong();
+        spaghettiMode_active = false;
+        focacciaMode_active = false;
+        cannoliMode_active = false;
+        pizzaMode_active = false;
+        sandwichMode_active = true;
+        soupMode_active = false;
+        scannedCount = 0;
+        delay(500);
+    }
+
+
+    if (digitalRead(soupButton) == HIGH) { // soup button
+        Serial.println("You have selected to make italian soup!");
+        digitalWrite(soupLED, HIGH);
+        delay(50);
+        digitalWrite(soupLED, LOW);
+        delay(50);
+        digitalWrite(soupLED, HIGH);
+        delay(50);
+        digitalWrite(soupLED, LOW);
+        delay(50);
+        digitalWrite(soupLED, HIGH);
+        delay(50);
+        digitalWrite(soupLED, LOW);
+        delay(50);
+       
+        digitalWrite(spaghettiLED, LOW);
+        digitalWrite(focacciaLED, LOW);
+        digitalWrite(cannoliLED, LOW);
+        digitalWrite(pizzaLED, LOW);
+        digitalWrite(sandwichLED, LOW);
+        digitalWrite(soupLED, LOW);
+
+
+        selectSong();
+        spaghettiMode_active = false;
+        focacciaMode_active = false;
+        cannoliMode_active = false;
+        pizzaMode_active = false;
+        sandwichMode_active = false;
+        soupMode_active = true;
+        scannedCount = 0;
+        delay(500);
+    }
+
+
+    // If a mode is active, scan for RFID tags
+    if (spaghettiMode_active || focacciaMode_active || cannoliMode_active || pizzaMode_active || sandwichMode_active || soupMode_active) {
+        scanRFID();
+    }
+}
+
+
+// button selection sound
+void selectSong() {
+    tone(speaker, 784, 62.5); // G
+    delay(100);
+    tone(speaker, 880, 62.5); // A
+    delay(100);
+    tone(speaker, 987.8, 62.5); // B
+    delay(150);
+    tone(speaker, 1046.5, 250); // C
+    delay(500);
+}
+
+
+//function to scan RFID tags
+void scanRFID() {
+
+
+  // check if a tag is presetnt
+   if (!mfrc522.PICC_IsNewCardPresent()) {
+        return;
+    }
+
+
+    // read tag ID
+    if (!mfrc522.PICC_ReadCardSerial()) {
+        return;
+    }
+
+
+    // return tag
+    String content = "";
+    Serial.print("Scanned Tag: ");
+    for (byte i = 0; i < mfrc522.uid.size; i++) {
+        Serial.print(mfrc522.uid.uidByte[i] < 0x10 ? " 0" : " ");
+        Serial.print(mfrc522.uid.uidByte[i], HEX);
+        content.concat(String(mfrc522.uid.uidByte[i] < 0x10 ? " 0" : " "));
+        content.concat(String(mfrc522.uid.uidByte[i], HEX));
+    }
+
+
+    Serial.println();
+    delay(500);
+
+
+    content.toUpperCase();
+    bool tagMatched = false; // track if a valid tag was matched
+
+
+    // Check for the correct tag in the selected mode
+    if (spaghettiMode_active){
+      tagMatched = scanTags(content, spaghetti, spaghettiScanned, 6);
+    } else if (focacciaMode_active) {
+        tagMatched = scanTags(content, focaccia, focacciaScanned, 6);
+    } else if (cannoliMode_active) {
+        tagMatched = scanTags(content, cannoli, cannoliScanned, 8);
+    } else if (pizzaMode_active) {
+        tagMatched = scanTags(content, pizza, pizzaScanned, 6);
+    } else if (sandwichMode_active) {
+        tagMatched = scanTags(content, sandwich, sandwichScanned, 8);
+    } else if (soupMode_active) {
+        tagMatched = scanTags(content, soup, soupScanned, 8);
+    }
+
+
+    // If no valid tag matched, play incorrect sound
+    if (!tagMatched) {
+        Serial.println("Incorrect tag! Try again.");
+        tone(speaker, 98, 250); // Beep for incorrect tag
+        digitalWrite(pinWrong, HIGH); // red LED on
+        delay(500);
+        digitalWrite(pinWrong, LOW);
+        delay(500);
+        return;
+    }
+
+
+    // Check if all required tags were scanned (be careful here about changing number to match number of ingredients)
+    if ((spaghettiMode_active && scannedCount == 6) || (focacciaMode_active && scannedCount == 6) || (cannoliMode_active && scannedCount == 8) || (pizzaMode_active && scannedCount == 6) || (sandwichMode_active && scannedCount == 8) || (soupMode_active && scannedCount == 8)) {
+        taskComplete(); // if all required tags scanned, activate task complete function
+    }
+
+
+   // Halt PICC
+    mfrc522.PICC_HaltA();
+    // Stop encryption on PCD
+    mfrc522.PCD_StopCrypto1();
+}
+
+
+
+
+// function to scan tags --> not in order
+bool scanTags(String content, String tags[], bool scanned[], int numTags) {
+    for (int i = 0; i < numTags; i++) {
+        if (content.substring(1) == tags[i] && !scanned[i]) {
+            Serial.println("Correct tag scanned!");
+            tone(speaker, 784, 250); // Beep for correct tag
+            // turn green LED on
+            digitalWrite(pinCorrect, HIGH);
+            delay(500);
+            digitalWrite(pinCorrect, LOW);
+            delay(500);
+            delay(500);
+            scanned[i] = true; // Mark this tag as scanned
+            scannedCount++;
+            return true; // Tag matched
+        }
+    }
+    return false; // No tag matched
+}
+
+
+//function for completing a recipe
+void taskComplete() {
+    delay(750);
+    Serial.println("All required tags scanned --> Recipe Complete!");
+
+
+    winSong(); // play winning song
+
+
+    // Turn off all LEDs
+    digitalWrite(spaghettiLED, LOW);
+    digitalWrite(focacciaLED, LOW);
+    digitalWrite(cannoliLED, LOW);
+    digitalWrite(pizzaLED, LOW);
+    digitalWrite(sandwichLED, LOW);
+    digitalWrite(soupLED, LOW);
+   
+
+
+    // LED turns on based on which recipe is completed
+    if (spaghettiMode_active) {
+      digitalWrite (spaghettiLED, HIGH); //// Light up Spaghetti LED
+      digitalWrite(pinCorrect, HIGH);
+    } else if (focacciaMode_active) {
+        digitalWrite(focacciaLED, HIGH); // Light up Focaccia LED
+        digitalWrite(pinCorrect, HIGH);
+    } else if (cannoliMode_active) {
+        digitalWrite(cannoliLED, HIGH); // Light up Cannoli LED
+        digitalWrite(pinCorrect, HIGH);
+    } else if (pizzaMode_active) {
+        digitalWrite(pizzaLED, HIGH); // Light up pizza LED
+        digitalWrite(pinCorrect, HIGH);
+    } else if (sandwichMode_active) {
+        digitalWrite(sandwichLED, HIGH); // Light up sandwich LED
+        digitalWrite(pinCorrect, HIGH);
+    } else if (soupMode_active) {
+        digitalWrite(soupLED, HIGH); // Light up soup LED
+        digitalWrite(pinCorrect, HIGH);
+    }
+
+
+
+
+    delay(5000); // Keep LED on for 2 seconds
+
+
+    //reset
+    digitalWrite(spaghettiLED, LOW);
+    digitalWrite(focacciaLED, LOW);
+    digitalWrite(cannoliLED, LOW);
+    digitalWrite(pizzaLED, LOW);
+    digitalWrite(sandwichLED, LOW);
+    digitalWrite(soupLED, LOW);
+    digitalWrite(pinCorrect, LOW);
+
+
+    scannedCount = 0;
+
+
+    spaghettiMode_active = false;
+    focacciaMode_active = false;
+    cannoliMode_active = false;
+    pizzaMode_active = false;
+    sandwichMode_active = false;
+    soupMode_active = false;
+
+
+
+
+    Serial.println("Press a button to select a recipe: ");
+}
+
+
+//code for a winning song
+void winSong() {
+    tone(speaker, 784, 62.5); // G
+    delay(100);
+    tone(speaker, 987.77, 62.5); // B
+    delay(100);
+    tone(speaker, 1174.66, 62.5); // D
+    delay(150);
+    tone(speaker, 880, 62.5); // A
+    delay(100);
+    tone(speaker, 1108.73, 62.5); // C#
+    delay(100);
+    tone(speaker, 1318.5, 62.5); // E
+    delay(150);
+    tone(speaker, 987.77, 62.5); // B
+    delay(100);  
+    tone(speaker, 1244.5, 62.5); // Eb
+    delay(100);
+    tone(speaker, 1479.98, 62.5); // F#
+    delay(100);
+}
